@@ -172,21 +172,14 @@ final_project/
 │   ├── Air_Korea(March).xls
 │   ├── Air_Korea(April).xls
 │   ├── Air_Korea(May).xls
-│   ├── Air_Korea_Real(June).xls
-│   └── 기존 KMA·CAPSS·모델 입력 CSV 파일 (이전 분석 자료)
+│   └── Air_Korea_Real(June).xls
 ├── images/
-│   ├── juan_pm10_forecast_june_2026.png
-│   └── 기존 분석의 그래프 파일들 (이전 분석 결과)
+│   └── juan_pm10_forecast_june_2026.png
+├── final_project.ipynb        # 현재 예측 분석 노트북
 ├── juan_pm10_forecast.py     # 세 회귀 모델과 지속성 기준 비교
 ├── requirements.txt          # 실행에 필요한 Python 패키지
 ├── predictions_june_2026.csv # 6월 실제값·예측값·평가 가능 여부
 ├── metrics_june_2026.csv     # 모델 및 지속성 기준 MAE·RMSE
-├── analysis.py                # 이전 KMA 시간별 예측 실험 코드
-├── annual_analysis.py         # 이전 KMA 관측소별 연평균 분석 코드
-├── final_project.ipynb        # 이전 분석 실험 노트북
-├── annual_station_summary.csv # 이전 연평균 분석 결과
-├── model_results.csv          # 이전 모델 분석 결과
-├── predictions_2024.csv       # 이전 예측 결과
 └── README.md
 ```
 
@@ -198,7 +191,7 @@ Python 3.10 이상에서 프로젝트 폴더를 기준으로 실행합니다.
 2. `data/`에 주안 측정소의 2026년 1~6월 AirKorea `.xls` 파일을 둡니다.
 3. 예측 및 평가를 실행합니다: `python juan_pm10_forecast.py`
 
-실행하면 `predictions_june_2026.csv`, `metrics_june_2026.csv`, `images/juan_pm10_forecast_june_2026.png`가 생성됩니다. `analysis.py`, `annual_analysis.py`, `final_project.ipynb`는 이전 KMA 분석용 파일입니다.
+실행하면 `predictions_june_2026.csv`, `metrics_june_2026.csv`, `images/juan_pm10_forecast_june_2026.png`가 생성됩니다. `final_project.ipynb`에서도 같은 예측 분석을 셀 단위로 실행할 수 있습니다.
 
 **사용 라이브러리**
 
