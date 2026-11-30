@@ -249,9 +249,7 @@ final_project/
 ├── code/
 │   ├── final_project.ipynb       # 현재 예측 분석 노트북
 │   ├── juan_pm10_forecast.py     # 세 회귀 모델과 지속성 기준 비교
-│   ├── compare_predictor_sets.py # 입력 변수 구성별 모형 성능 비교
-│   ├── generate_report.py        # 최신 지표 CSV로 Word 보고서 생성
-│   └── generate_presentation.py  # 최신 지표 CSV로 발표자료 생성
+│   └── compare_predictor_sets.py # 입력 변수 구성별 모형 성능 비교
 ├── data/
 │   ├── Air_Korea(January).xls
 │   ├── Air_Korea(Febrary).xls
@@ -261,7 +259,7 @@ final_project/
 │   └── Air_Korea_Real(June).xls
 ├── images/
 │   ├── pollutant_correlation_heatmap_jan_may_2026.png
-│   └── juan_pm10_forecast_june_2026.png
+│   ├── juan_pm10_forecast_june_2026.png
 │   ├── feature_importance_ridge_june_2026.png
 │   └── mae_comparison.png
 ├── Predict_data/
@@ -269,7 +267,7 @@ final_project/
 │   ├── metrics_june_2026.csv
 │   ├── permutation_importance_june_2026.csv
 │   └── predictor_comparison_june_2026.csv
-├── reports/                    # 생성된 보고서·발표자료 (로컬 전용)
+├── reports/                    # 보고서·발표자료 및 생성 코드 (로컬 전용)
 ├── requirements.txt          # 실행에 필요한 Python 패키지
 └── README.md
 ```
@@ -301,14 +299,7 @@ python code/juan_pm10_forecast.py
 
 입력 변수 구성을 비교하려면 `python code/compare_predictor_sets.py`를 실행합니다. 비교 결과는 `Predict_data/predictor_comparison_june_2026.csv`에 저장됩니다.
 
-보고서와 발표자료를 최신 예측 결과로 다시 만들려면 먼저 `code/juan_pm10_forecast.py`를 실행한 다음 아래 스크립트를 실행합니다. 두 생성기는 `Predict_data/`의 지표와 `images/`의 그래프를 사용합니다.
-
-```powershell
-.\.venv\Scripts\python.exe code\generate_report.py
-.\.venv\Scripts\python.exe code\generate_presentation.py
-```
-
-Word 보고서와 발표자료는 `reports/`에 생성됩니다. 발표자료 생성 과정에서 `images/mae_comparison.png`와 `images/feature_importance_ridge_june_2026.png`도 갱신됩니다. `reports/`는 결과물을 로컬에 보관하되 Git에는 포함하지 않도록 설정되어 있습니다.
+보고서·발표자료와 이를 생성하는 두 스크립트는 `reports/`에 로컬로 보관하며 Git에는 포함하지 않습니다. 따라서 저장소를 새로 내려받으면 보고서 생성 스크립트는 제공되지 않습니다.
 
 **사용 라이브러리 및 버전**
 
