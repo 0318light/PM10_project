@@ -187,7 +187,7 @@ final_project/
 
 **실행 방법**
 
-Python 3.10 이상이 필요합니다. 필요한 패키지 버전은 [`requirements.txt`](requirements.txt)에 정의되어 있으며, `.xls` 파일을 읽기 위해 `xlrd`도 설치합니다.
+Python 3.10 이상이 필요합니다. 패키지별 최소 버전과 용도는 아래 표와 [`requirements.txt`](requirements.txt)를 참고하세요.
 
 **Windows PowerShell**
 
@@ -210,18 +210,13 @@ python juan_pm10_forecast.py
 
 스크립트는 `predictions_june_2026.csv`, `metrics_june_2026.csv`, `images/juan_pm10_forecast_june_2026.png`를 생성합니다. 노트북을 사용할 때는 프로젝트 폴더를 작업 폴더로 열고, 위 패키지가 설치된 Python 환경을 커널로 선택한 뒤 셀을 위에서부터 실행하세요. 노트북도 같은 예측 스크립트를 사용합니다.
 
-**주요 패키지**
+**사용 라이브러리 및 버전**
 
-| 패키지 | 용도 |
-|---|---|
-| pandas, NumPy | 엑셀 자료 처리, 입력 변수 및 통계 계산 |
-| scikit-learn | Ridge, SVR, Gradient Boosting, 시계열 교차검증 및 평가 |
-| Matplotlib | 실제값·예측값 그래프 생성 |
-| xlrd | AirKorea `.xls` 파일 읽기 |
-
-**사용 라이브러리**
-
-![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=Python&logoColor=white)
-![pandas](https://img.shields.io/badge/pandas-150458?style=flat-square&logo=pandas&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white)
-![Matplotlib](https://img.shields.io/badge/Matplotlib-11557C?style=flat-square&logoColor=white)
+| 구성 요소 | 최소 버전 | 용도 |
+|---|---|---|
+| Python | 3.10 이상 | 프로젝트 실행 환경 |
+| pandas | 2.0 이상 | 엑셀 자료 처리 및 데이터 분석 |
+| NumPy | 1.24 이상 | 수치 연산 및 입력 변수 계산 |
+| scikit-learn | 1.3 이상 | 회귀 모델, 시계열 교차검증 및 성능 평가 |
+| Matplotlib | 3.7 이상 | 실제값·예측값 그래프 생성 |
+| xlrd | 2.0.1 이상 | AirKorea `.xls` 파일 읽기 |
