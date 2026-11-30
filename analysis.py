@@ -7,6 +7,7 @@ import pandas as pd
 from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
 
 
 # 프로젝트 폴더를 기준으로 데이터와 그래프 저장 위치를 정합니다.
@@ -90,6 +91,11 @@ def load_hourly_data(year):
     merged["month"] = merged["datetime"].dt.month
     merged["dayofweek"] = merged["datetime"].dt.dayofweek
 
+    # 풍향은 원형 변수이므로 사인/코사인으로 변환해 방향의 0도와 360도를 연결합니다.
+    wind_radians = np.deg2rad(merged["wind_direction"] * 22.5)
+    merged["wind_direction_sin"] = np.sin(wind_radians)
+    merged["wind_direction_cos"] = np.cos(wind_radians)
+
     # 예측 목표는 같은 관측소에서 관측된 다음 시간 PM10입니다.
     merged["target_next_pm10"] = merged.groupby("station_code")["pm10"].shift(-1)
 
@@ -106,11 +112,22 @@ def load_hourly_data(year):
 
 def calculate_metrics(y_true, y_pred):
     """예측값의 RMSE, MAE, R²를 계산해 결과 표에 사용할 형태로 반환합니다."""
-    return {
+    y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+    metrics = {
         "RMSE": mean_squared_error(y_true, y_pred) ** 0.5,
         "MAE": mean_absolute_error(y_true, y_pred),
         "R2": r2_score(y_true, y_pred),
     }
+    high_concentration = y_true >= 80
+    if high_concentration.any():
+        metrics["High_PM10_RMSE"] = mean_squared_error(
+            y_true[high_concentration],
+            y_pred[high_concentration],
+        ) ** 0.5
+    else:
+        metrics["High_PM10_RMSE"] = np.nan
+    return metrics
 
 
 def create_eda_visualizations(data):
@@ -236,10 +253,12 @@ def make_notebook():
             "# 데이터 처리, 시각화, 회귀 모델 학습에 필요한 라이브러리를 불러옵니다.\n"
             "from pathlib import Path\n"
             "import pandas as pd\n"
+            "import numpy as np\n"
             "import matplotlib.pyplot as plt\n"
             "from sklearn.ensemble import RandomForestRegressor, ExtraTreesRegressor\n"
             "from sklearn.linear_model import LinearRegression\n"
             "from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score\n"
+            "from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit\n"
             "\n"
             "# 노트북이 실행되는 폴더를 기준으로 데이터와 그래프 경로를 지정합니다.\n"
             "ROOT = Path('.')\n"
@@ -303,6 +322,11 @@ def make_notebook():
             "    df['month'] = df['datetime'].dt.month\n"
             "    df['dayofweek'] = df['datetime'].dt.dayofweek\n"
             "\n"
+            "    # 풍향을 원형 변수로 바꿔 0도와 360도를 인접한 방향으로 만듭니다.\n"
+            "    wind_radians = np.deg2rad(df['wind_direction'] * 22.5)\n"
+            "    df['wind_direction_sin'] = np.sin(wind_radians)\n"
+            "    df['wind_direction_cos'] = np.cos(wind_radians)\n"
+            "\n"
             "    # 정답값은 현재가 아니라 같은 관측소의 다음 시간 PM10으로 지정합니다.\n"
             "    df['target_next_pm10'] = df.groupby('station_code')['pm10'].shift(-1)\n"
             "\n"
@@ -363,17 +387,27 @@ def make_notebook():
         nbf.v4.new_markdown_cell("## 3. 모델링\n\n2023년으로 학습하고 2024년으로 평가해 연도 간 일반화 성능을 확인합니다."),
         nbf.v4.new_code_cell(
             "# 모델 학습에 사용할 입력 변수와 예측할 정답 변수를 지정합니다.\n"
-            "features = ['station_code','lag1_pm10','lag24_pm10','rolling24_pm10','precipitation','wind_speed','wind_direction','hour','month','dayofweek']\n"
+            "features = ['station_code','lag1_pm10','lag24_pm10','rolling24_pm10','precipitation','wind_speed','wind_direction_sin','wind_direction_cos','hour','month','dayofweek']\n"
             "X_train = train[features]\n"
             "y_train = train['target_next_pm10']\n"
             "X_test = test[features]\n"
             "y_test = test['target_next_pm10']\n"
             "\n"
             "# 선형 모델과 트리 기반 모델의 예측 성능을 비교합니다.\n"
+            "extra_search = RandomizedSearchCV(\n"
+            "    ExtraTreesRegressor(n_jobs=-1, random_state=42),\n"
+            "    param_distributions={'n_estimators':[100,200], 'max_depth':[15,20,None], 'min_samples_leaf':[1,2,4]},\n"
+            "    n_iter=6,\n"
+            "    cv=TimeSeriesSplit(n_splits=3),\n"
+            "    scoring='neg_root_mean_squared_error',\n"
+            "    n_jobs=-1,\n"
+            "    random_state=42,\n"
+            ")\n"
+            "extra_search.fit(X_train, y_train)\n"
             "models = {\n"
             "    'Linear Regression': LinearRegression(),\n"
             "    'Random Forest': RandomForestRegressor(n_estimators=100, max_depth=20, min_samples_leaf=2, n_jobs=-1, random_state=42),\n"
-            "    'Extra Trees': ExtraTreesRegressor(n_estimators=100, max_depth=20, min_samples_leaf=2, n_jobs=-1, random_state=42),\n"
+            "    'Extra Trees': extra_search.best_estimator_,\n"
             "}\n"
             "results = {}\n"
             "\n"
@@ -430,8 +464,8 @@ def make_notebook():
         ),
         nbf.v4.new_markdown_cell("## 5. 특성 중요도"),
         nbf.v4.new_code_cell(
-            "# Random Forest가 계산한 특성 중요도를 내림차순으로 정리합니다.\n"
-            "tree_model = models['Random Forest']\n"
+            "# 최종 Extra Trees가 계산한 특성 중요도를 내림차순으로 정리합니다.\n"
+            "tree_model = models['Extra Trees']\n"
             "importance = pd.Series(tree_model.feature_importances_, index=features).sort_values(ascending=False)\n"
             "\n"
             "# 중요도가 높은 상위 10개 변수를 가로 막대그래프로 나타냅니다.\n"
@@ -483,7 +517,8 @@ def main():
         "rolling24_pm10",
         "precipitation",
         "wind_speed",
-        "wind_direction",
+        "wind_direction_sin",
+        "wind_direction_cos",
         "hour",
         "month",
         "dayofweek",
@@ -492,6 +527,22 @@ def main():
     y_train = train["target_next_pm10"]
     X_test = test[features]
     y_test = test["target_next_pm10"]
+
+    # 2023년 내부 시계열 검증으로 Extra Trees 후보를 제한적으로 탐색합니다.
+    extra_trees_search = RandomizedSearchCV(
+        estimator=ExtraTreesRegressor(n_jobs=-1, random_state=42),
+        param_distributions={
+            "n_estimators": [100, 200],
+            "max_depth": [15, 20, None],
+            "min_samples_leaf": [1, 2, 4],
+        },
+        n_iter=6,
+        cv=TimeSeriesSplit(n_splits=3),
+        scoring="neg_root_mean_squared_error",
+        n_jobs=-1,
+        random_state=42,
+    )
+    extra_trees_search.fit(X_train, y_train)
 
     # 서로 다른 방식의 회귀 모델을 같은 학습·평가 자료로 비교합니다.
     models = {
@@ -503,13 +554,7 @@ def main():
             n_jobs=-1,
             random_state=42,
         ),
-        "Extra Trees": ExtraTreesRegressor(
-            n_estimators=100,
-            max_depth=20,
-            min_samples_leaf=2,
-            n_jobs=-1,
-            random_state=42,
-        ),
+        "Extra Trees": extra_trees_search.best_estimator_,
     }
 
     # 평가 지표와 관측값·모델별 예측값을 모아둘 공간을 준비합니다.
@@ -542,9 +587,9 @@ def main():
     plt.savefig(IMAGE_DIR / "model_comparison.png", dpi=150)
     plt.close()
 
-    # Random Forest의 특성 중요도를 계산해 상위 10개를 그래프로 저장합니다.
+    # 최종 Extra Trees의 특성 중요도를 계산해 상위 10개를 그래프로 저장합니다.
     importance = pd.Series(
-        models["Random Forest"].feature_importances_,
+        models["Extra Trees"].feature_importances_,
         index=features,
     ).sort_values(ascending=False)
     ax = importance.head(10).sort_values().plot(
@@ -564,6 +609,7 @@ def main():
     # 분석에 사용된 행 수와 모델별 성능을 화면에 요약합니다.
     print("train rows:", len(train))
     print("test rows:", len(test))
+    print("Extra Trees best parameters:", extra_trees_search.best_params_)
     print(result_df.to_string())
     print("overlap station count:", len(set(train.station_code) & set(test.station_code)))
 
