@@ -115,8 +115,11 @@ PM10 농도 분포는 오른쪽 꼬리가 길고, 최댓값 713 μg/m³의 고�
 | 모델 | 선택 이유 | 주요 하이퍼파라미터 |
 |---|---|---|
 | Linear Regression | 선형 관계를 확인하는 베이스라인 | 기본 설정 |
+| Lag1 Baseline | 직전 1시간 PM10을 그대로 다음 시간 예측값으로 사용 | 하이퍼파라미터 없음 |
 | Random Forest | 비선형 관계와 특성 중요도 확인 | 100개 트리, 최대 깊이 20, 최소 리프 2 |
 | Extra Trees | 랜덤 분할 기반 앙상블을 사용한 최종 후보 | 2023년 학습 데이터에서 시계열 검증으로 탐색 |
+| Gradient Boosting | 순차적 잔차 학습으로 비선형 관계 확인 | 100개 트리, 학습률 0.05, 깊이 5 |
+| HistGradient Boosting | 대용량 데이터를 위한 히스토그램 기반 부스팅 | 반복 200, 학습률 0.05, 리프 31 |
 
 - 하이퍼파라미터 탐색: Extra Trees에 대해 `RandomizedSearchCV`를 적용하며 `n_estimators`, `max_depth`, `min_samples_leaf`를 탐색
 - 검증 방법: 연도 간 분할(2023년 학습 → 2024년 평가)과 2023년 내부 `TimeSeriesSplit` 시계열 검증을 병행
@@ -136,17 +139,23 @@ PM10 농도 분포는 오른쪽 꼬리가 길고, 최댓값 713 μg/m³의 고�
 
 | 모델 | RMSE | MAE | R² |
 |---|---:|---:|---:|
+| Lag1 Baseline | 12.8114 | 7.8618 | 0.7279 |
 | Linear Regression | 12.2783 | 7.5867 | 0.7500 |
 | Random Forest | 12.0773 | 7.3397 | 0.7582 |
 | **Extra Trees** | **12.0375** | 7.3441 | **0.7598** |
+| Gradient Boosting | 12.1563 | 7.3242 | 0.7550 |
+| HistGradient Boosting | 12.1744 | **7.2032** | 0.7543 |
 
-👉 최종 선택 모델: **Extra Trees**, 선택 이유: 세 모델 중 RMSE가 가장 낮고 R²가 가장 높음. 다만 Random Forest와 전체 성능 차이는 작으며, 세 모델 모두 고농도 구간의 오차가 크게 나타납니다.
+👉 최종 선택 모델: **Extra Trees**, 선택 이유: 후보 모델 가운데 RMSE와 R²가 각각 가장 낮거나 높음. 다만 Lag1 기준선보다 RMSE는 약 0.774, MAE는 약 0.518 개선되며, HistGradient Boosting의 MAE는 더 낮으므로 지표별로 우열을 해석해야 합니다.
 
 | 모델 | PM10 80 μg/m³ 이상 구간 RMSE |
 |---|---:|
+| Lag1 Baseline | 47.6530 |
 | Linear Regression | 48.0127 |
 | Random Forest | 49.4487 |
 | Extra Trees | 49.3055 |
+| Gradient Boosting | 50.8354 |
+| HistGradient Boosting | 52.6254 |
 
 **🔑 주요 영향 요인 (Feature Importance)**
 

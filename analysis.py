@@ -4,7 +4,12 @@ import matplotlib.pyplot as plt
 import nbformat as nbf
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
+from sklearn.ensemble import (
+    ExtraTreesRegressor,
+    GradientBoostingRegressor,
+    HistGradientBoostingRegressor,
+    RandomForestRegressor,
+)
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
@@ -256,6 +261,7 @@ def make_notebook():
             "import numpy as np\n"
             "import matplotlib.pyplot as plt\n"
             "from sklearn.ensemble import RandomForestRegressor, ExtraTreesRegressor\n"
+            "from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingRegressor\n"
             "from sklearn.linear_model import LinearRegression\n"
             "from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score\n"
             "from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit\n"
@@ -408,8 +414,16 @@ def make_notebook():
             "    'Linear Regression': LinearRegression(),\n"
             "    'Random Forest': RandomForestRegressor(n_estimators=100, max_depth=20, min_samples_leaf=2, n_jobs=-1, random_state=42),\n"
             "    'Extra Trees': extra_search.best_estimator_,\n"
+            "    'Gradient Boosting': GradientBoostingRegressor(n_estimators=100, learning_rate=0.05, max_depth=5, random_state=42),\n"
+            "    'HistGradient Boosting': HistGradientBoostingRegressor(max_iter=200, learning_rate=0.05, max_leaf_nodes=31, l2_regularization=1, random_state=42),\n"
             "}\n"
             "results = {}\n"
+            "lag1_pred = X_test['lag1_pm10']\n"
+            "results['Lag1 Baseline'] = {\n"
+            "    'RMSE': mean_squared_error(y_test, lag1_pred) ** 0.5,\n"
+            "    'MAE': mean_absolute_error(y_test, lag1_pred),\n"
+            "    'R2': r2_score(y_test, lag1_pred),\n"
+            "}\n"
             "\n"
             "# 각 모델을 학습하고 2024년 자료의 예측값과 평가 지표를 저장합니다.\n"
             "for name, model in models.items():\n"
@@ -469,7 +483,7 @@ def make_notebook():
             "importance = pd.Series(tree_model.feature_importances_, index=features).sort_values(ascending=False)\n"
             "\n"
             "# 중요도가 높은 상위 10개 변수를 가로 막대그래프로 나타냅니다.\n"
-            "ax = importance.head(10).plot(kind='barh', title='Random Forest Feature Importance')\n"
+            "ax = importance.head(10).plot(kind='barh', title='Extra Trees Feature Importance')\n"
             "ax.invert_yaxis()\n"
             "plt.tight_layout()\n"
             "# 특성 중요도 그래프도 이미지 파일로 저장합니다.\n"
@@ -555,12 +569,27 @@ def main():
             random_state=42,
         ),
         "Extra Trees": extra_trees_search.best_estimator_,
+        "Gradient Boosting": GradientBoostingRegressor(
+            n_estimators=100,
+            learning_rate=0.05,
+            max_depth=5,
+            random_state=42,
+        ),
+        "HistGradient Boosting": HistGradientBoostingRegressor(
+            max_iter=200,
+            learning_rate=0.05,
+            max_leaf_nodes=31,
+            l2_regularization=1,
+            random_state=42,
+        ),
     }
 
     # 평가 지표와 관측값·모델별 예측값을 모아둘 공간을 준비합니다.
     results = {}
     predictions = test[["station_code", "station_name", "datetime"]].copy()
     predictions["actual_next_pm10"] = y_test
+    predictions["Lag1 Baseline"] = X_test["lag1_pm10"]
+    results["Lag1 Baseline"] = calculate_metrics(y_test, predictions["Lag1 Baseline"])
 
     # 각 모델을 학습하고 2024년 자료를 예측한 뒤 성능을 계산합니다.
     for name, model in models.items():
@@ -593,7 +622,7 @@ def main():
         index=features,
     ).sort_values(ascending=False)
     ax = importance.head(10).sort_values().plot(
-        kind="barh", title="Random Forest Feature Importance"
+        kind="barh",         title="Extra Trees Feature Importance"
     )
     ax.set_xlabel("Importance")
     plt.tight_layout()
