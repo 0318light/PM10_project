@@ -1,0 +1,14 @@
+feature_set,predictors,model,n_train,n_evaluated,cv_mae,mae,rmse,best_params,mae_change_vs_pm10_only
+PM10 only,lag1_pm10,ridge,150,26,12.69192501045305,8.650172067745705,10.947844373752087,{'regressor__alpha': 0.1},0.0
+PM10 only,lag1_pm10,svr_rbf,150,26,13.472412019007896,8.22288671970892,10.492714121244859,"{'regressor__C': 10.0, 'regressor__epsilon': 5.0, 'regressor__gamma': 'scale'}",0.0
+PM10 only,lag1_pm10,gradient_boosting,150,26,12.386449118616644,9.746705599661292,12.271781703841148,"{'learning_rate': 0.1, 'max_depth': 2, 'min_samples_leaf': 5, 'n_estimators': 100}",0.0
+PM10 + PM2.5,"lag1_pm10, lag1_pm25",ridge,150,26,12.810021985540766,8.855592840686597,11.194274261147092,{'regressor__alpha': 10.0},0.2054207729408919
+PM10 + PM2.5,"lag1_pm10, lag1_pm25",svr_rbf,150,26,13.367427828694598,8.4814921308873,10.964004013336938,"{'regressor__C': 10.0, 'regressor__epsilon': 5.0, 'regressor__gamma': 'scale'}",0.25860541117837954
+PM10 + PM2.5,"lag1_pm10, lag1_pm25",gradient_boosting,150,26,12.991279003582651,9.267872185073578,11.392030585865713,"{'learning_rate': 0.1, 'max_depth': 1, 'min_samples_leaf': 3, 'n_estimators': 50}",-0.47883341458771334
+PM10 + PM2.5 + O3,"lag1_pm10, lag1_pm25, lag1_o3",ridge,150,26,13.599042854956958,8.016241032226553,10.434005874368093,{'regressor__alpha': 10.0},-0.6339310355191525
+PM10 + PM2.5 + O3,"lag1_pm10, lag1_pm25, lag1_o3",svr_rbf,150,26,14.29953652732696,9.657207810629952,12.46252418450032,"{'regressor__C': 100.0, 'regressor__epsilon': 0.1, 'regressor__gamma': 'scale'}",1.4343210909210313
+PM10 + PM2.5 + O3,"lag1_pm10, lag1_pm25, lag1_o3",gradient_boosting,150,26,13.610228835401761,9.526556688228847,11.527310144022517,"{'learning_rate': 0.03, 'max_depth': 1, 'min_samples_leaf': 3, 'n_estimators': 100}",-0.2201489114324442
+PM10 + PM2.5 + NO2,"lag1_pm10, lag1_pm25, lag1_no2",ridge,150,26,11.954811213505453,7.557022630046073,10.204133032136603,{'regressor__alpha': 10.0},-1.0931494376996325
+PM10 + PM2.5 + NO2,"lag1_pm10, lag1_pm25, lag1_no2",svr_rbf,150,26,12.429442734119995,7.370298496569475,10.019476540763339,"{'regressor__C': 10.0, 'regressor__epsilon': 2.0, 'regressor__gamma': 'scale'}",-0.8525882231394455
+PM10 + PM2.5 + NO2,"lag1_pm10, lag1_pm25, lag1_no2",gradient_boosting,150,26,12.499971864909138,8.270496195964,10.978982133257237,"{'learning_rate': 0.03, 'max_depth': 1, 'min_samples_leaf': 3, 'n_estimators': 100}",-1.4762094036972915
+Persistence baseline,lag1_pm10,persistence,150,26,13.335999999999999,8.923076923076923,11.371354022617197,,

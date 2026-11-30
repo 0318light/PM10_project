@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import GradientBoostingRegressor
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
@@ -16,14 +17,18 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
-
-ROOT = Path(__file__).resolve().parent
+# 프로젝트 경로와 분석 기간을 설정한다.
+ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 IMAGE_DIR = ROOT / "images"
+PREDICT_DATA_DIR = ROOT / "Predict_data"
 TRAIN_START = pd.Timestamp("2026-01-01")
 VALIDATION_START = pd.Timestamp("2026-06-01")
 VALIDATION_END = pd.Timestamp("2026-06-30")
-FEATURE_COLUMNS = ["lag1_pm10", "day_of_year_sin", "day_of_year_cos"]
+PREDICTOR_COLUMNS = ["pm10", "pm25", "no2"]
+FEATURE_COLUMNS = [f"lag1_{column}" for column in PREDICTOR_COLUMNS]
+POLLUTANT_COLUMNS = ["pm10", "pm25", "o3", "no2", "co", "so2"]
+POLLUTANT_LABELS = ["PM10", "PM2.5", "O3", "NO2", "CO", "SO2"]
 MONTH_FILES = {
     1: "Air_Korea(January).xls",
     2: "Air_Korea(Febrary).xls",
@@ -35,8 +40,9 @@ MONTH_FILES = {
 
 
 def load_daily_pm10(data_dir: Path = DATA_DIR) -> pd.DataFrame:
-    """Load and validate daily PM10 values from the six AirKorea workbooks."""
+    """Load and validate daily PM10 and predictor values from AirKorea workbooks."""
     monthly_frames = []
+    # 월별 엑셀 파일을 읽어 날짜와 PM10 값만 하나의 일별 표로 합친다.
     for month, filename in MONTH_FILES.items():
         path = data_dir / filename
         if not path.is_file():
@@ -45,16 +51,20 @@ def load_daily_pm10(data_dir: Path = DATA_DIR) -> pd.DataFrame:
         monthly = pd.read_excel(
             path,
             sheet_name=0,
-            usecols="A:B",
+            usecols="A:G",
             skiprows=[1],
             engine="xlrd",
         )
-        if monthly.shape[1] != 2:
-            raise ValueError(f"{path.name} must contain date and PM10 columns.")
+        if monthly.shape[1] != 7:
+            raise ValueError(
+                f"{path.name} must contain date, PM10, PM2.5, O3, NO2, CO, and SO2 columns."
+            )
 
-        monthly.columns = ["date", "pm10"]
+        monthly.columns = ["date", "pm10", "pm25", "o3", "no2", "co", "so2"]
         monthly["date"] = pd.to_datetime(monthly["date"], errors="coerce")
-        monthly["pm10"] = pd.to_numeric(monthly["pm10"], errors="coerce")
+        for column in monthly.columns[1:]:
+            monthly[column] = pd.to_numeric(monthly[column], errors="coerce")
+        # 결측값을 실제 측정값처럼 보이도록 0으로 채우지 않는다.
         if monthly["date"].isna().any():
             raise ValueError(f"{path.name} contains an invalid date.")
         if monthly["date"].duplicated().any():
@@ -81,15 +91,19 @@ def load_daily_pm10(data_dir: Path = DATA_DIR) -> pd.DataFrame:
     return daily.reset_index(drop=True)
 
 
-def make_features(daily: pd.DataFrame) -> pd.DataFrame:
-    """Build next-day inputs using the previous day's observed PM10 and date."""
-    dates = pd.DatetimeIndex(daily["date"])
-    day_angle = 2 * np.pi * (dates.dayofyear - 1) / 365.25
+def make_features(
+    daily: pd.DataFrame,
+    predictors: list[str] | None = None,
+) -> pd.DataFrame:
+    """Build next-day inputs from the selected previous-day measurements."""
+    # shift(1)은 예측 대상 당일이 아닌 하루 전 측정값만 입력으로 사용한다.
+    selected_predictors = (
+        predictors if predictors is not None else PREDICTOR_COLUMNS
+    )
     return pd.DataFrame(
         {
-            "lag1_pm10": daily["pm10"].shift(1).to_numpy(),
-            "day_of_year_sin": np.sin(day_angle),
-            "day_of_year_cos": np.cos(day_angle),
+            f"lag1_{column}": daily[column].shift(1).to_numpy()
+            for column in selected_predictors
         },
         index=daily.index,
     )
@@ -103,6 +117,7 @@ def calculate_metrics(
     best_params: str = "",
 ) -> dict[str, float | int | str]:
     """Calculate errors only where both actual and predicted values exist."""
+    # 결측일은 성능 지표에서 제외한다.
     valid = actual.notna() & predicted.notna()
     if not valid.any():
         raise ValueError(f"No valid observations are available for {name} scoring.")
@@ -123,6 +138,7 @@ def calculate_metrics(
 
 
 def make_model_searches() -> dict[str, GridSearchCV]:
+    # 시계열 순서를 유지하는 교차검증으로 미래 데이터 누수를 방지한다.
     time_series_cv = TimeSeriesSplit(n_splits=5)
     return {
         "ridge": GridSearchCV(
@@ -178,6 +194,37 @@ def persistence_cv_mae(features: pd.DataFrame, target: pd.Series) -> float:
     return float(np.mean(fold_mae))
 
 
+def save_correlation_heatmap(daily: pd.DataFrame) -> Path:
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    output_path = IMAGE_DIR / "pollutant_correlation_heatmap_jan_may_2026.png"
+    training = daily.loc[daily["date"] < VALIDATION_START, POLLUTANT_COLUMNS]
+    correlation = training.corr()
+
+    fig, ax = plt.subplots(figsize=(8, 7))
+    heatmap = ax.imshow(correlation.to_numpy(), cmap="coolwarm", vmin=-1, vmax=1)
+    ax.set_xticks(np.arange(len(POLLUTANT_LABELS)))
+    ax.set_xticklabels(POLLUTANT_LABELS, rotation=35, ha="right")
+    ax.set_yticks(np.arange(len(POLLUTANT_LABELS)))
+    ax.set_yticklabels(POLLUTANT_LABELS)
+    for row in range(len(POLLUTANT_LABELS)):
+        for column in range(len(POLLUTANT_LABELS)):
+            value = correlation.iat[row, column]
+            ax.text(
+                column,
+                row,
+                f"{value:.2f}",
+                ha="center",
+                va="center",
+                color="white" if abs(value) >= 0.6 else "#1F2937",
+            )
+    fig.colorbar(heatmap, ax=ax, label="Pearson correlation", shrink=0.82)
+    ax.set_title("Pollutant correlations | Jan-May 2026")
+    fig.tight_layout()
+    fig.savefig(output_path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
 def save_forecast_plot(
     actual: pd.Series,
     model_predictions: dict[str, pd.Series],
@@ -185,43 +232,85 @@ def save_forecast_plot(
 ) -> Path:
     IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     output_path = IMAGE_DIR / "juan_pm10_forecast_june_2026.png"
+    ridge_prediction = model_predictions["ridge"]
+    # 실제값과 Ridge 예측값이 모두 있는 평가 가능 날짜만 산점도에 표시한다.
+    valid = actual.notna() & ridge_prediction.notna()
+    previous_day = persistence_prediction.loc[valid]
+    next_day_actual = actual.loc[valid]
+    next_day_prediction = ridge_prediction.loc[valid]
 
-    fig, ax = plt.subplots(figsize=(11, 5))
-    ax.plot(actual.index, actual, marker="o", label="Observed PM10")
-    labels = {
-        "ridge": "Ridge",
-        "svr_rbf": "SVR (RBF)",
-        "gradient_boosting": "Gradient boosting",
-    }
-    for model_name, prediction in model_predictions.items():
-        ax.plot(
-            prediction.index,
-            prediction,
-            linestyle="--",
-            marker=".",
-            label=labels[model_name],
-        )
-    ax.plot(
-        persistence_prediction.index,
-        persistence_prediction,
-        linestyle=":",
-        marker=".",
-        label="Persistence (previous day)",
+    mae = mean_absolute_error(next_day_actual, next_day_prediction)
+    x_min, x_max = 0, 60
+
+    fig, ax = plt.subplots(figsize=(8, 7))
+    # 검정 점은 실제 관측값, 회색 점선은 완벽한 예측 기준선이다.
+    ax.scatter(
+        previous_day,
+        next_day_actual,
+        s=45,
+        color="#1F2937",
+        edgecolor="white",
+        linewidth=0.7,
+        alpha=0.9,
+        label="June observations",
+        zorder=3,
     )
-    ax.set_title("Juan Station PM10: June 2026")
-    ax.set_xlabel("Date")
-    ax.set_ylabel("Daily mean PM10 (μg/m³)")
-    ax.grid(axis="y", alpha=0.25)
-    ax.legend()
-    fig.autofmt_xdate()
-    fig.tight_layout()
-    fig.savefig(output_path, dpi=150)
+    ax.plot(
+        [x_min, x_max],
+        [x_min, x_max],
+        color="#9CA3AF",
+        linewidth=1.5,
+        linestyle="--",
+        label="Perfect prediction",
+        zorder=2,
+    )
+    ax.scatter(
+        previous_day,
+        next_day_prediction,
+        s=42,
+        color="#0072B2",
+        edgecolor="white",
+        linewidth=0.7,
+        alpha=0.9,
+        label=f"Ridge prediction (MAE {mae:.2f})",
+        zorder=4,
+    )
+
+    ax.set_title(
+        "Previous-day PM10 and next-day PM10 | Juan station",
+        loc="left",
+        pad=14,
+        fontsize=13,
+        fontweight="bold",
+    )
+    ax.set_xlabel("Previous-day PM10 (μg/m³)", fontsize=11)
+    ax.set_ylabel("Next-day PM10 (μg/m³)", fontsize=11)
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(x_min, x_max)
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(color="#E5E7EB", linewidth=0.8)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(loc="lower right", frameon=False, fontsize=9)
+    fig.text(
+        0.5,
+        0.02,
+        "June 2026 | 26 evaluable days | Inputs: previous-day PM10, PM2.5, and NO2",
+        ha="center",
+        fontsize=9,
+        color="#4B5563",
+    )
+    fig.subplots_adjust(left=0.12, bottom=0.14, right=0.96, top=0.88)
+    fig.savefig(output_path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     return output_path
 
 
-def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataFrame:
+def run_forecast(
+    data_dir: Path = DATA_DIR,
+    output_dir: Path = PREDICT_DATA_DIR,
+) -> pd.DataFrame:
     daily = load_daily_pm10(data_dir)
+    # 원본에 누락된 날짜도 반영할 수 있도록 매일 1행이 되도록 인덱스를 만든다.
     expected_dates = pd.date_range(TRAIN_START, VALIDATION_END, freq="D")
     daily = (
         daily.set_index("date")
@@ -229,7 +318,8 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
         .rename_axis("date")
         .reset_index()
     )
-    features = make_features(daily)
+    features = make_features(daily, PREDICTOR_COLUMNS)
+    # 1-5월 중 실제값과 세 전날 입력값이 모두 유효한 행만 학습에 사용한다.
     training_mask = (
         (daily["date"] < VALIDATION_START)
         & daily["pm10"].notna()
@@ -241,9 +331,11 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
     training_features = features.loc[training_mask, FEATURE_COLUMNS]
     training_target = daily.loc[training_mask, "pm10"]
 
+    # 6월은 모형 학습에 사용하지 않고 최종 예측 성능을 평가한다.
     validation_mask = daily["date"].between(VALIDATION_START, VALIDATION_END)
     validation_dates = pd.DatetimeIndex(daily.loc[validation_mask, "date"])
     validation_features = features.loc[validation_mask, FEATURE_COLUMNS]
+    validation_features.index = validation_dates
     forecast_available = validation_features.notna().all(axis=1)
 
     prediction_dates = validation_dates[forecast_available.to_numpy()]
@@ -257,14 +349,17 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
         index=validation_dates,
         name="persistence_prediction",
     )
-    evaluated = actual.notna() & persistence_prediction.notna()
+    evaluated = actual.notna() & forecast_available
     if not evaluated.any():
-        raise ValueError("No dates have both a valid target and forecast inputs.")
+        raise ValueError("No dates have a valid target and all three forecast inputs.")
 
     model_predictions = {}
     metric_rows = []
+    model_searches = {}
+    # 각 모형을 학습하고 6월 다음 날 PM10을 예측한다.
     for model_name, search in make_model_searches().items():
         search.fit(training_features, training_target)
+        model_searches[model_name] = search
         prediction = pd.Series(
             np.nan,
             index=validation_dates,
@@ -292,12 +387,24 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
         )
     )
     metrics = pd.DataFrame(metric_rows)
+    selected_model = (
+        metrics.loc[metrics["model"] != "persistence"]
+        .sort_values("cv_mae")
+        .iloc[0]["model"]
+    )
+    metrics["selected_by_cv"] = metrics["model"].eq(selected_model)
 
     predictions = pd.DataFrame(
         {
             "date": validation_dates,
             "actual_pm10": actual.to_numpy(),
             "previous_day_pm10": persistence_prediction.to_numpy(),
+            "previous_day_pm25": features.loc[
+                validation_mask, "lag1_pm25"
+            ].to_numpy(),
+            "previous_day_no2": features.loc[
+                validation_mask, "lag1_no2"
+            ].to_numpy(),
             **{
                 f"{model_name}_prediction": prediction.to_numpy()
                 for model_name, prediction in model_predictions.items()
@@ -306,13 +413,13 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
                 "scored"
                 if evaluated.loc[date]
                 else (
-                    "missing_actual_and_previous_day_pm10"
+                    "missing_actual_and_predictor_values"
                     if pd.isna(actual.loc[date])
-                    and pd.isna(persistence_prediction.loc[date])
+                    and not forecast_available.loc[date]
                     else (
                         "missing_actual_pm10"
                         if pd.isna(actual.loc[date])
-                        else "missing_previous_day_pm10"
+                        else "missing_predictor_values"
                     )
                 )
                 for date in validation_dates
@@ -322,15 +429,39 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
     output_dir.mkdir(parents=True, exist_ok=True)
     predictions_path = output_dir / "predictions_june_2026.csv"
     metrics_path = output_dir / "metrics_june_2026.csv"
+    importance_path = output_dir / "permutation_importance_june_2026.csv"
     predictions.to_csv(predictions_path, index=False, date_format="%Y-%m-%d")
     metrics.to_csv(metrics_path, index=False)
+    importance = permutation_importance(
+        model_searches[selected_model].best_estimator_,
+        validation_features.loc[evaluated, FEATURE_COLUMNS],
+        actual.loc[evaluated],
+        scoring="neg_mean_absolute_error",
+        n_repeats=50,
+        random_state=42,
+        n_jobs=1,
+    )
+    importance_frame = pd.DataFrame(
+        {
+            "model": selected_model,
+            "feature": FEATURE_COLUMNS,
+            "n_evaluated": int(evaluated.sum()),
+            "n_repeats": 50,
+            "random_state": 42,
+            "mae_increase_mean": importance.importances_mean,
+            "mae_increase_std": importance.importances_std,
+        }
+    ).sort_values("mae_increase_mean", ascending=False)
+    importance_frame.to_csv(importance_path, index=False)
     plot_path = save_forecast_plot(
         actual,
         model_predictions,
         persistence_prediction,
     )
+    correlation_heatmap_path = save_correlation_heatmap(daily)
 
     print(f"Training observations: {int(training_mask.sum())}")
+    print(f"Selected model by Jan-May CV MAE: {selected_model}")
     print(f"Evaluated dates: {int(evaluated.sum())}")
     print(f"Evaluated date list: {','.join(actual.index[evaluated].strftime('%Y-%m-%d'))}")
     print(
@@ -340,7 +471,9 @@ def run_forecast(data_dir: Path = DATA_DIR, output_dir: Path = ROOT) -> pd.DataF
     )
     print(f"Predictions: {predictions_path}")
     print(f"Metrics: {metrics_path}")
+    print(f"Permutation importance: {importance_path}")
     print(f"Plot: {plot_path}")
+    print(f"Correlation heatmap: {correlation_heatmap_path}")
     return metrics
 
 
